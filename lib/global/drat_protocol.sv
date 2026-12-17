@@ -76,6 +76,13 @@ typedef enum logic [7:0]
    INT16_COMPLEX_EXTENDED_TX=8'h46,
    // Integer complex numbers in a 16bit format for extended TX packet type. Marks end of burst.
    INT16_COMPLEX_EXTENDED_TX_EOB=8'h56,
+   // Multicast extended TX packet type: 8 header words follow the timestamp, one per TX channel
+   // (word 2 + k for channel k), each in the layout of the extended TX third header word. On a
+   // single-channel route the packet is converted to INT16_COMPLEX_EXTENDED_TX carrying that
+   // channel's word (type bit 0 cleared, length reduced by 56).
+   INT16_COMPLEX_EXTENDED_TX_MC=8'h47,
+   // Multicast extended TX packet type. Marks end of burst. Converts to INT16_COMPLEX_EXTENDED_TX_EOB.
+   INT16_COMPLEX_EXTENDED_TX_MC_EOB=8'h57,
    // Integer real numbers in a 16bit format. Used for example, for real valued sample data.
    INT16_REAL=8'h01,
    // Integer complex numbers in a 12bit (packed) format. Used for example for IQ sample data.
@@ -323,6 +330,11 @@ function automatic logic is_extended_tx_type (input logic [7:0] packet_type);
           (packet_type == INT16_COMPLEX_EXTENDED_TX_EOB);
 endfunction : is_extended_tx_type
 
+function automatic logic is_extended_tx_mc_type (input logic [7:0] packet_type);
+   return (packet_type == INT16_COMPLEX_EXTENDED_TX_MC) ||
+          (packet_type == INT16_COMPLEX_EXTENDED_TX_MC_EOB);
+endfunction : is_extended_tx_mc_type
+
 // End of frame: bit 4 of the packet type (the EOB bit).
 /* verilator lint_off UNUSEDSIGNAL */ // Only bit 4 is read, by definition.
 function automatic logic is_end_of_frame_type (input logic [7:0] packet_type);
@@ -337,7 +349,8 @@ function automatic logic is_end_of_burst_type (input logic [7:0] packet_type);
           is_end_of_frame_type(packet_type);
 endfunction : is_end_of_burst_type
 
-// Bytes before the first sample: 16 normal, 24 extended and extended TX, 544 extended2.
+// Bytes before the first sample: 16 normal, 24 extended and extended TX, 80 multicast
+// extended TX, 544 extended2.
 // Warning: INT16_COMPLEX_EXTENDED_ASYNC (0x60) and _ASYNC_EOB (0x70) belong to
 // none of the predicate families, so this returns 16 for them, although the
 // existing extended model (DRaTPacketExtended) gives them a 24 byte header.
@@ -347,6 +360,8 @@ function automatic logic [15:0] header_bytes (input logic [7:0] packet_type);
       return 16'd544;
    end else if (is_extended_type(packet_type) || is_extended_tx_type(packet_type)) begin
       return 16'd24;
+   end else if (is_extended_tx_mc_type(packet_type)) begin
+      return 16'd80;
    end else begin
       return 16'd16;
    end
